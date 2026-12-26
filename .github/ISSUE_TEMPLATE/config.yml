@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 💬 FurDex 兽设闪卡晒卡与交换区 (Discussions)
+    url: https://github.com/LingXi-fur/furdex/discussions
+    about: 晒出你的 SSR/UR 兽设闪卡分享链接、交流印制工艺或许愿新卡框！
+  - name: 🌐 在线打开 FurDex
+    url: https://lingxi-fur.github.io/furdex/
+    about: 无需登录，浏览器内直接捏 3D 镭射闪卡
+  - name: 🐾 姊妹项目：FurKit 12合1 工具箱 & PawTuber 直播桌宠
+    url: https://lingxi-fur.github.io/furkit/
+    about: 毛选片、无料拼版、电子名片与 OBS 互动毛爪挂件
