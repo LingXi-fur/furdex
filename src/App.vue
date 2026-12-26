@@ -46,7 +46,8 @@ const BINDER_STORAGE_KEY = 'furdex:binder:v1'
 const LOGO_URL = `${import.meta.env.BASE_URL}favicon.svg`
 const REPO_URL = 'https://github.com/LingXi-fur/furdex'
 const DISCUSSIONS_URL = `${REPO_URL}/discussions`
-const ISSUES_URL = `${REPO_URL}/issues/new/choose`
+const FEEDBACK_URL = 'https://lingxi-fur.github.io/?app=furdex#feedback'
+const HUB_URL = 'https://lingxi-fur.github.io/'
 
 type StudioTab = 'edit' | 'fusion' | 'binder'
 
@@ -721,7 +722,7 @@ onUnmounted(() => {
           {{ t('免费开源 · MIT License · 100% 浏览器本地生成，零上传保护兽设隐私', 'Free & Open Source · MIT · 100% Browser-Local') }}
         </p>
         <div class="flex flex-wrap items-center gap-3">
-          <a :href="ISSUES_URL" target="_blank" rel="noopener noreferrer" class="font-bold text-amber-400 hover:underline">
+          <a :href="FEEDBACK_URL" target="_blank" rel="noopener noreferrer" class="font-bold text-amber-400 hover:underline">
             💡 {{ t('反馈 / 许愿新卡框', 'Feedback / Wishlist') }}
           </a>
           <span class="text-zinc-700">·</span>
@@ -730,12 +731,8 @@ onUnmounted(() => {
             {{ t('晒卡交流区', 'Discussions') }}
           </a>
           <span class="text-zinc-700">·</span>
-          <a href="https://lingxi-fur.github.io/furkit/" target="_blank" rel="noopener noreferrer" class="hover:text-amber-300">
-            🐾 FurKit (12合1)
-          </a>
-          <span class="text-zinc-700">·</span>
-          <a href="https://lingxi-fur.github.io/pawtuber/" target="_blank" rel="noopener noreferrer" class="hover:text-amber-300">
-            🎙️ PawTuber
+          <a :href="HUB_URL" target="_blank" rel="noopener noreferrer" class="hover:text-amber-300">
+            🐾 {{ t('全部开源项目总站', 'All Furry Apps') }}
           </a>
         </div>
       </div>
