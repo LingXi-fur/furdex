@@ -19,6 +19,7 @@ import {
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import HoloCard3D from './components/HoloCard3D.vue'
 import {
+  renderA4NineUpSheetCanvas,
   renderCardBackCanvas,
   renderCardFrontCanvas,
   recordHoloSweepWebm,
@@ -179,6 +180,27 @@ function downloadBackPng() {
     if (!blob) return
     const safe = (card.name || 'FurDex').replace(/[\\/:*?"<>|\s]+/g, '_')
     triggerDownload(blob, `${safe}_Back_Profile_300DPI.png`)
+  }, 'image/png')
+}
+
+async function downloadA4Sheet(side: 'front' | 'back') {
+  savedNotice.value = t('正在本地拼版 300DPI A4 九宫格...', 'Rendering 300DPI A4 9-Up sheet...')
+  const nineCopies = Array.from({ length: 9 }, () => card)
+  const sheet = await renderA4NineUpSheetCanvas(
+    nineCopies,
+    (c) => resolveCardArtUrl(c, import.meta.env.BASE_URL),
+    side,
+    isZh.value,
+  )
+  sheet.toBlob((blob) => {
+    if (!blob) return
+    const safe = (card.name || 'FurDex').replace(/[\\/:*?"<>|\s]+/g, '_')
+    triggerDownload(blob, `${safe}_A4_9Up_${side === 'front' ? 'Front' : 'Back_Mirrored'}_300DPI.png`)
+    savedNotice.value = t(
+      `✅ 已导出 A4 九宫格${side === 'front' ? '正面' : '镜像背面'}拼版 PNG！`,
+      `✅ Exported A4 9-up ${side} print sheet!`,
+    )
+    setTimeout(() => (savedNotice.value = ''), 2800)
   }, 'image/png')
 }
 
@@ -402,9 +424,25 @@ onUnmounted(() => {
               <Link2 v-else class="w-4 h-4" />
               {{ copiedShare ? t('已复制 3D 展示链接！', 'Copied 3D Link!') : t('复制 3D 闪卡分享链', 'Copy 3D Share URL') }}
             </button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-emerald-200 text-xs font-extrabold transition cursor-pointer"
+              @click="downloadA4Sheet('front')"
+            >
+              <Download class="w-4 h-4" />
+              {{ t('A4 九宫格正面拼版', 'A4 9-Up Front') }}
+            </button>
+            <button
+              type="button"
+              class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-sky-600/20 border border-sky-500/40 hover:bg-sky-600/30 text-sky-200 text-xs font-extrabold transition cursor-pointer"
+              @click="downloadA4Sheet('back')"
+            >
+              <Download class="w-4 h-4" />
+              {{ t('A4 镜像背面拼版', 'A4 9-Up Back') }}
+            </button>
           </div>
           <p class="text-[11px] text-zinc-500 text-center">
-            {{ t('PNG 输出精确匹配 63×88mm (744×1039px @ 300DPI) 标准实体闪卡，可直接送印无料逆向 UV 镭射卡！', 'PNG exports at exact 63×88mm (744×1039px @ 300DPI) standard TCG print dimensions!') }}
+            {{ t('单张精确 63×88mm，A4 九宫格含裁切角标且背面已镜像对位，打印店双面长边翻转直出！', 'Exact 63×88mm singles & A4 9-up sheets with crop marks + mirrored duplex backs!') }}
           </p>
         </div>
       </section>
@@ -718,7 +756,7 @@ onUnmounted(() => {
     <footer class="border-t border-zinc-800/80 bg-zinc-950/90 mt-8">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
         <p>
-          🃏 <strong class="text-white">FurDex v1.0</strong> —
+          🃏 <strong class="text-white">FurDex v1.1</strong> —
           {{ t('免费开源 · MIT License · 100% 浏览器本地生成，零上传保护兽设隐私', 'Free & Open Source · MIT · 100% Browser-Local') }}
         </p>
         <div class="flex flex-wrap items-center gap-3">

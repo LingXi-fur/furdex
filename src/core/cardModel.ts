@@ -1,4 +1,12 @@
-export type CardRarity = 'UR' | 'SSR' | 'CYBER' | 'PASTEL' | 'OBSIDIAN'
+export type CardRarity =
+  | 'UR'
+  | 'SSR'
+  | 'CYBER'
+  | 'PASTEL'
+  | 'OBSIDIAN'
+  | 'MECHA'
+  | 'WAFU'
+  | 'AURORA'
 
 export type CardElement = 'frost' | 'flame' | 'cyber' | 'sakura' | 'lunar' | 'forest'
 
@@ -99,6 +107,33 @@ export const RARITY_THEMES: Record<
     frameBg: 'linear-gradient(160deg, #18181B 0%, #09090B 60%, #1C1917 100%)',
     surfaceHex: '#111113',
     accentHex: '#EAB308',
+  },
+  MECHA: {
+    badge: 'MECHA · 赛博机甲',
+    zh: 'MECHA 赛博机甲',
+    en: 'Mecha Unit',
+    borderGrad: 'linear-gradient(135deg, #A3E635, #22D3EE, #64748B, #84CC16)',
+    frameBg: 'linear-gradient(160deg, #111827 0%, #090D16 58%, #14221B 100%)',
+    surfaceHex: '#0F151D',
+    accentHex: '#A3E635',
+  },
+  WAFU: {
+    badge: 'WAFU · 和风鎏金',
+    zh: 'WAFU 和风鎏金',
+    en: 'Wafu Crimson Gold',
+    borderGrad: 'linear-gradient(135deg, #FCA5A5, #DC2626, #F59E0B, #FEF08A)',
+    frameBg: 'linear-gradient(160deg, #2B0B10 0%, #18080A 55%, #2D180A 100%)',
+    surfaceHex: '#200B0E',
+    accentHex: '#F59E0B',
+  },
+  AURORA: {
+    badge: 'AURORA · 极光冰晶',
+    zh: 'AURORA 极光冰晶',
+    en: 'Aurora Crystal',
+    borderGrad: 'linear-gradient(135deg, #67E8F9, #34D399, #818CF8, #E0F2FE)',
+    frameBg: 'linear-gradient(160deg, #062129 0%, #0A192F 55%, #12213B 100%)',
+    surfaceHex: '#081D27',
+    accentHex: '#5EEAD4',
   },
 }
 

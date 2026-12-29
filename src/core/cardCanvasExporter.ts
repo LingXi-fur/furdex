@@ -90,6 +90,18 @@ export async function renderCardFrontCanvas(
     borderGrad.addColorStop(0, '#FBCFE8')
     borderGrad.addColorStop(0.5, '#C4B5FD')
     borderGrad.addColorStop(1, '#93C5FD')
+  } else if (card.rarity === 'MECHA') {
+    borderGrad.addColorStop(0, '#A3E635')
+    borderGrad.addColorStop(0.5, '#22D3EE')
+    borderGrad.addColorStop(1, '#84CC16')
+  } else if (card.rarity === 'WAFU') {
+    borderGrad.addColorStop(0, '#FCA5A5')
+    borderGrad.addColorStop(0.5, '#DC2626')
+    borderGrad.addColorStop(1, '#F59E0B')
+  } else if (card.rarity === 'AURORA') {
+    borderGrad.addColorStop(0, '#67E8F9')
+    borderGrad.addColorStop(0.5, '#34D399')
+    borderGrad.addColorStop(1, '#818CF8')
   } else {
     borderGrad.addColorStop(0, '#E7E5E4')
     borderGrad.addColorStop(0.5, '#D97706')
@@ -486,4 +498,120 @@ export async function recordHoloSweepWebm(
 
   recorder.stop()
   return finished
+}
+
+// Exact A4 dimensions at 300 DPI (210mm x 297mm)
+export const A4_300DPI_W = 2480
+export const A4_300DPI_H = 3508
+
+export interface NineUpSlot {
+  index: number
+  row: number
+  col: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * Compute exact centered 3x3 (9-up) TCG card coordinates on an A4 300 DPI sheet.
+ * When `mirrorForDuplexBack` is true, columns swap (col 0 <-> col 2) so double-sided long-edge printing aligns pixel-for-pixel!
+ */
+export function computeA4NineUpSlots(mirrorForDuplexBack = false): NineUpSlot[] {
+  const gap = 14
+  const totalW = TCG_WIDTH * 3 + gap * 2
+  const totalH = TCG_HEIGHT * 3 + gap * 2
+  const startX = Math.floor((A4_300DPI_W - totalW) / 2)
+  const startY = Math.floor((A4_300DPI_H - totalH) / 2)
+
+  const slots: NineUpSlot[] = []
+  for (let i = 0; i < 9; i++) {
+    const row = Math.floor(i / 3)
+    const rawCol = i % 3
+    const col = mirrorForDuplexBack ? 2 - rawCol : rawCol
+    slots.push({
+      index: i,
+      row,
+      col,
+      x: startX + col * (TCG_WIDTH + gap),
+      y: startY + row * (TCG_HEIGHT + gap),
+      w: TCG_WIDTH,
+      h: TCG_HEIGHT,
+    })
+  }
+  return slots
+}
+
+/**
+ * Render a 300 DPI A4 9-Up Print-Ready Sheet (Front or Mirrored Duplex Back) with precision crop marks!
+ */
+export async function renderA4NineUpSheetCanvas(
+  cards: FurDexCard[],
+  resolveArt: (c: FurDexCard) => string | null,
+  side: 'front' | 'back',
+  isZh = true,
+): Promise<HTMLCanvasElement> {
+  const sheet = document.createElement('canvas')
+  sheet.width = A4_300DPI_W
+  sheet.height = A4_300DPI_H
+  const ctx = sheet.getContext('2d')
+  if (!ctx) throw new Error('Canvas 2D unavailable')
+
+  ctx.fillStyle = '#FFFFFF'
+  ctx.fillRect(0, 0, A4_300DPI_W, A4_300DPI_H)
+
+  const slots = computeA4NineUpSlots(side === 'back')
+  const cardCache = new Map<string, HTMLCanvasElement>()
+
+  for (let i = 0; i < Math.min(9, cards.length); i++) {
+    const c = cards[i]
+    const cacheKey = `${side}:${c.id}:${c.rarity}:${c.name}:${c.hp}:${c.customArtUrl || c.artPresetKey}`
+    let rendered = cardCache.get(cacheKey)
+    if (!rendered) {
+      rendered =
+        side === 'front'
+          ? await renderCardFrontCanvas(c, resolveArt(c), isZh)
+          : renderCardBackCanvas(c, isZh)
+      cardCache.set(cacheKey, rendered)
+    }
+    const slot = slots[i]
+    ctx.drawImage(rendered, slot.x, slot.y, slot.w, slot.h)
+
+    // Subtle crisp corner crop marks around each card slot
+    ctx.strokeStyle = '#52525B'
+    ctx.lineWidth = 2
+    const m = 18
+    const corners: Array<[number, number, number, number]> = [
+      [slot.x, slot.y, -1, -1],
+      [slot.x + slot.w, slot.y, 1, -1],
+      [slot.x, slot.y + slot.h, -1, 1],
+      [slot.x + slot.w, slot.y + slot.h, 1, 1],
+    ]
+    for (const [cx, cy, dx, dy] of corners) {
+      ctx.beginPath()
+      ctx.moveTo(cx + dx * 4, cy)
+      ctx.lineTo(cx + dx * m, cy)
+      ctx.moveTo(cx, cy + dy * 4)
+      ctx.lineTo(cx, cy + dy * m)
+      ctx.stroke()
+    }
+  }
+
+  // Helpful print-shop footer strip
+  ctx.fillStyle = '#52525B'
+  ctx.font = '700 24px system-ui, -apple-system, "PingFang SC", sans-serif'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  const label =
+    side === 'front'
+      ? isZh
+        ? '🐾 FurDex A4 300DPI 实体闪卡 9 宫格 · 正面（100% 实际尺寸打印，建议 300g 铜版纸 / 镭射冷裱膜）'
+        : 'FurDex A4 300DPI 9-Up Print Sheet · FRONT (Print at 100% Actual Size, 63×88mm)'
+      : isZh
+        ? '🐾 FurDex A4 300DPI 实体闪卡 9 宫格 · 背面（已左右镜像对位，请选双面长边翻转 100% 打印）'
+        : 'FurDex A4 300DPI 9-Up Print Sheet · BACK (Horizontally mirrored for Duplex Long-Edge Print)'
+  ctx.fillText(label, A4_300DPI_W / 2, A4_300DPI_H - 62)
+
+  return sheet
 }
