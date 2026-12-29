@@ -1,6 +1,6 @@
 {
   "name": "furdex",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": false,
   "type": "module",
   "description": "FurDex · 兽设 3D 镭射集换闪卡工坊 — 免费开源、纯前端本地运行的 Furry 3D 全息双面闪卡生成器（支持 300 DPI 63×88mm 实体无料闪卡 PNG、WebM 扫光动图录制与兽设基因融合抽卡）",

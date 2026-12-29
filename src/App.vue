@@ -16,7 +16,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-vue-next'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import HoloCard3D from './components/HoloCard3D.vue'
 import {
   renderA4NineUpSheetCanvas,
@@ -336,13 +336,20 @@ async function onImportBinderJson(e: Event) {
   try {
     const { openArchive, MAX_FILE } = await import('./core/binderArchive')
     if (file.size > MAX_FILE) throw new Error('size')
-    pendingCards.value = await openArchive(await file.text())
+    const cards = await openArchive(await file.text())
+    pendingCards.value = cards
+    await nextTick()
     dialog.value?.showModal()
   } catch {
     binderStatus.value = t('文件无效、重复编号或超过限制，原图鉴未改动。', 'Invalid, duplicate or oversized file. Binder unchanged.')
   } finally {
     processing.value = false
   }
+}
+
+function clearImportPreview() {
+  // A close event can arrive after a new file has already opened the same dialog.
+  if (!dialog.value?.open && !processing.value) pendingCards.value = null
 }
 
 function importCards(replace: boolean) {
@@ -845,7 +852,7 @@ function importCards(replace: boolean) {
             </div>
             <p v-if="binderStatus" class="font-semibold text-amber-200" role="status" data-binder-status>{{ binderStatus }}</p>
           </div>
-          <dialog ref="dialog" @close="pendingCards = null" class="dex-dialog" aria-labelledby="importTitle">
+          <dialog ref="dialog" @close="clearImportPreview" class="dex-dialog" aria-labelledby="importTitle">
             <div class="p-5 space-y-4" v-if="pendingCards">
               <h3 class="font-bold" id="importTitle">{{ t('检查图鉴文件', 'Review import') }}</h3>
               <p class="text-sm">{{ t('现有 ' + binder.length + ' 张，文件中有 ' + pendingCards.length + ' 张（含图 ' + picturedIncoming + ' 张）。', binder.length + ' existing, ' + pendingCards.length + ' incoming (' + picturedIncoming + ' with artwork).') }}</p>
@@ -902,7 +909,7 @@ function importCards(replace: boolean) {
     <footer class="border-t border-zinc-800/80 bg-zinc-950/90 mt-8">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
         <p>
-          🃏 <strong class="text-white">FurDex v1.2</strong> —
+          🃏 <strong class="text-white">FurDex v1.2.1</strong> —
           {{ t('免费开源 · MIT License · 100% 浏览器本地生成，零上传保护兽设隐私', 'Free & Open Source · MIT · 100% Browser-Local') }}
         </p>
         <div class="flex flex-wrap items-center gap-3">
