@@ -106,6 +106,8 @@ const previous = ref<FurDexCard[] | null>(null)
 const binderStatus = ref('')
 const includeContact = ref(false)
 const includeExchangeContacts = ref(false)
+const printContact = ref(false)
+const mixedPrintContacts = ref(false)
 const shareText = ref('')
 const processing = ref(false)
 const sheetBusy = ref(false)
@@ -150,7 +152,7 @@ const resolvedArt = computed(() => resolveCardArtUrl(card, import.meta.env.BASE_
 let artVersion = 0
 function loadCardIntoEditor(src: FurDexCard) {
   artVersion++
-  includeContact.value = false
+  includeContact.value = printContact.value = false
   Object.assign(card, { customArtUrl: undefined }, snapshotOf(src))
   shareText.value = ''
   isFlipped.value = false
@@ -245,7 +247,8 @@ async function downloadFrontPng() {
 }
 
 function downloadBackPng() {
-  const canvas = renderCardBackCanvas(card, isZh.value)
+  const canvas = renderCardBackCanvas(publicCard(card, printContact.value), isZh.value)
+  printContact.value = false
   canvas.toBlob((blob) => {
     if (!blob) return
     const safe = (card.name || 'FurDex').replace(/[\\/:*?"<>|\s]+/g, '_')
@@ -256,8 +259,14 @@ function downloadBackPng() {
 async function downloadA4Sheet(side: 'front' | 'back', mixed = false) {
   if (sheetBusy.value || processing.value) return
   const source = snapshotOf(card)
-  const cards = mixed ? selectedCards.value.map(snapshotOf) : Array.from({ length: 9 }, () => source)
+  const allow = mixed ? mixedPrintContacts.value : printContact.value
+  const cards = (mixed ? selectedCards.value.map(snapshotOf) : Array.from({ length: 9 }, () => source))
+    .map(c => publicCard(c, side === 'back' && allow))
   if (!cards.length) return
+  if (side === 'back') {
+    if (mixed) mixedPrintContacts.value = false
+    else printContact.value = false
+  }
   sheetBusy.value = true
   binderStatus.value = savedNotice.value = t('正在本地拼版，请稍等…', 'Rendering sheet locally…')
   let sheet: HTMLCanvasElement | undefined
@@ -298,7 +307,10 @@ async function exportHoloWebm() {
 function publicCard(c: FurDexCard, allowed: boolean) {
   return { ...c, socialHandle: allowed ? c.socialHandle : '' }
 }
-watch([activeTab, selected, binder], () => { includeExchangeContacts.value = false }, { deep: true })
+watch([activeTab, selected, binder], () => {
+  includeExchangeContacts.value = mixedPrintContacts.value = false
+}, { deep: true })
+watch(() => card.socialHandle, () => { includeContact.value = printContact.value = false })
 watch([card, includeContact], () => { shareText.value = ''; copiedShare.value = false }, { deep: true })
 
 async function copyShareLink() {
@@ -520,7 +532,7 @@ function importCards(replace: boolean) {
             <button
               type="button"
               class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold transition cursor-pointer"
-              @click="downloadBackPng"
+              data-save-back @click="downloadBackPng"
             >
               <Download class="w-4 h-4 text-sky-400" />
               {{ t('背面雷达 PNG', 'Back Radar PNG') }}
@@ -561,13 +573,17 @@ function importCards(replace: boolean) {
             </button>
           </div>
           <label class="text-xs text-zinc-300 flex items-center gap-2 justify-center">
+            <input type="checkbox" v-model="printContact" data-print-contact />
+            {{ t('下一次导出卡背时附上社媒账号（单张或同卡 A4）', 'Include handle on next back export (single or repeated A4)') }}
+          </label>
+          <label class="text-xs text-zinc-300 flex items-center gap-2 justify-center">
             <input type="checkbox" v-model="includeContact" data-contact />
             {{ t('仅在这张卡的分享链接中附上社媒账号', 'Include this social handle in the card link') }}
           </label>
           <p class="text-xs text-zinc-400 text-center">{{ t('分享链接保留卡片文字和署名，上传的图以默认图替代。', 'Links keep text and credits. Uploaded art is replaced by default art.') }}</p>
           <input v-if="shareText" aria-label="Copy URL" readonly :value="shareText" @focus="($event.target as HTMLInputElement).select()" class="w-full p-2 bg-zinc-950 text-xs" />
           <p class="text-[11px] text-zinc-500 text-center">
-            {{ t('单张精确 63×88mm，A4 九宫格含裁切角标且背面已镜像对位，打印店双面长边翻转直出！', 'Exact 63×88mm singles & A4 9-up sheets with crop marks + mirrored duplex backs!') }}
+            {{ t('单张设计尺寸 63 × 88 mm，A4 背面镜像对位。请用实际尺寸、长边翻转试印。', 'Designed for 63 × 88 mm. Test A4 at actual size and flip on the long edge.') }}
           </p>
         </div>
       </section>
@@ -865,7 +881,10 @@ function importCards(replace: boolean) {
                 <button class="dex-btn" data-mixed-front :disabled="!selected.length || sheetBusy" @click="downloadA4Sheet('front', true)">{{ t('A4 正面', 'A4 Front') }}</button>
                 <button class="dex-btn" data-mixed-back :disabled="!selected.length || sheetBusy" @click="downloadA4Sheet('back', true)">{{ t('A4 对位背面', 'A4 Back') }}</button>
               </div>
-              <p class="text-zinc-400">{{ t('背面印有卡面填写的联系方式。正背两次导出请保持勾选顺序，按 A4 大小、长边翻转试印。', 'Backs include contacts. Keep selection order for both exports. Test at A4 size, flip on long edge.') }}</p>
+              <label class="flex items-center gap-2"><input type="checkbox" v-model="mixedPrintContacts" data-mixed-contact :disabled="!selected.length || sheetBusy" />
+                {{ t('下次导出这 ' + selected.length + ' 张卡的背面时附上社媒账号', 'Include handles on next mixed back sheet (' + selected.length + ')') }}
+              </label>
+              <p class="text-zinc-400">{{ t('卡背默认隐藏社媒账号。正背两次导出请保持勾选顺序，按 A4 实际大小、长边翻转试印。', 'Handles hidden by default. Keep selection order for both sides. Test A4 at actual size, flipping on the long edge.') }}</p>
             </div>
             <p v-if="binderStatus" class="font-semibold text-amber-200" role="status" data-binder-status>{{ binderStatus }}</p>
           </div>

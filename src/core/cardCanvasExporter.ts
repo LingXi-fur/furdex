@@ -246,11 +246,11 @@ export async function renderCardFrontCanvas(
   ctx.fillStyle = isLight ? '#57534E' : '#A1A1AA'
   ctx.font = '700 16px ui-monospace, SFMono-Regular, Menlo, monospace'
   ctx.textAlign = 'left'
-  ctx.fillText(`${card.cardNo} · ${card.conTag}`, 44, 984)
+  ctx.fillText([card.cardNo, card.conTag].filter(Boolean).join(' · '), 44, 984)
 
   ctx.textAlign = 'right'
   ctx.fillText(
-    `${isZh ? '装师' : 'Maker'} ${card.maker || '-'} · FurDex`,
+    card.maker ? `${isZh ? '装师' : 'Maker'} ${card.maker} · FurDex` : 'FurDex',
     TCG_WIDTH - 44,
     984,
   )

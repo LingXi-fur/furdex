@@ -155,7 +155,7 @@ const statMeta = computed(() => [
                 background: `radial-gradient(circle at 50% 45%, ${elem.color}bb 0%, #09090b 85%)`,
               }"
             >
-              <div class="absolute w-40 h-40 rounded-full border border-white/25 animate-pulse" />
+              <div class="absolute w-40 h-40 rounded-full border border-white/25" />
               <div class="absolute w-28 h-28 rounded-full border border-white/20" />
               <span class="text-6xl drop-shadow-lg relative">{{ elem.emoji }}</span>
               <span class="text-[11px] font-extrabold tracking-widest uppercase text-white/80 mt-2 relative">
@@ -213,7 +213,7 @@ const statMeta = computed(() => [
               :class="isLight ? 'border-black/10 text-stone-500' : 'border-white/10 text-zinc-400'"
             >
               <span class="truncate">{{ card.conTag }}</span>
-              <span class="truncate">{{ t('装师', 'Maker') }} {{ card.maker }} · FurDex</span>
+              <span class="truncate"><template v-if="card.maker">{{ t('装师', 'Maker') }} {{ card.maker }} · </template>FurDex</span>
             </div>
           </div>
 
