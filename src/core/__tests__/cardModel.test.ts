@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildCardShareUrl,
+  newCard,
   computeCombatPower,
   computeRadarPolygonPoints,
   decodeCardFromToken,
@@ -13,6 +14,18 @@ import {
   STARTER_CARDS,
 } from '../cardModel'
 import { A4_300DPI_H, A4_300DPI_W, computeA4NineUpSlots } from '../cardCanvasExporter'
+
+it('a first edit is independent, contains no sample attribution and requests no demo photo', () => {
+  const a = newCard()
+  const b = newCard(false)
+  expect(a.id).not.toBe(b.id)
+  expect(STARTER_CARDS.some(c => c.id === a.id)).toBe(false)
+  expect([a.maker,a.photographer,a.socialHandle,a.conTag]).toEqual(['','','',''])
+  expect(resolveCardArtUrl(a)).toBeNull()
+  a.stats.social = 1
+  expect(b.stats.social).not.toBe(1)
+  expect(decodeCardFromToken(encodeCardToToken(a))?.name).toBe(a.name)
+})
 
 describe('FurDex cardModel (3D 闪卡数据 / 基因融合抽卡 / 分享编码 / 图鉴册)', () => {
   it('ships 3 starter cards with valid combat power and hexagonal radar coordinates', () => {

@@ -213,6 +213,23 @@ const FUN_SKILLS_POOL: FurDexSkill[] = [
   },
 ]
 
+// A fresh editor must not reuse a real or sample card ID, contact, or attribution.
+export function newCard(zh = true): FurDexCard {
+  return {
+    id: 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10),
+    cardNo: 'MY-001',
+    name: zh ? '我的兽设' : 'My character',
+    title: '', species: '', element: 'frost', rarity: 'UR', hp: 100,
+    artPresetKey: 'procedural', accentColor: '#38BDF8',
+    stats: { fluff: 75, photogenic: 70, social: 50, stamina: 65, boopability: 90, chaos: 40 },
+    skills: [
+      { name: zh ? '挥爪打招呼' : 'Wave hello', cost: '🐾', damage: '20', desc: '' },
+      { name: zh ? '镜头捕捉' : 'Camera ready', cost: '📷', damage: '50', desc: '' },
+    ],
+    flavorText: '', maker: '', photographer: '', socialHandle: '', conTag: '',
+  }
+}
+
 export const STARTER_CARDS: FurDexCard[] = [
   {
     id: 'starter-arctic-fox',

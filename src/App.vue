@@ -35,6 +35,7 @@ import {
   RARITY_THEMES,
   resolveCardArtUrl,
   serializeBinderJson,
+  newCard,
   STARTER_CARDS,
   type CardElement,
   type CardRarity,
@@ -54,7 +55,7 @@ const HUB_URL = 'https://lingxi-fur.github.io/'
 type StudioTab = 'edit' | 'fusion' | 'binder'
 
 function loadInitialCardAndView(): { card: FurDexCard; viewOnly: boolean } {
-  let card: FurDexCard = JSON.parse(JSON.stringify(STARTER_CARDS[0])) as FurDexCard
+  let card = newCard(isZh.value)
   let viewOnly = false
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search)
@@ -104,6 +105,7 @@ const pendingCards = ref<FurDexCard[] | null>(null)
 const previous = ref<FurDexCard[] | null>(null)
 const binderStatus = ref('')
 const includeContact = ref(false)
+const includeExchangeContacts = ref(false)
 const shareText = ref('')
 const processing = ref(false)
 const sheetBusy = ref(false)
@@ -148,9 +150,17 @@ const resolvedArt = computed(() => resolveCardArtUrl(card, import.meta.env.BASE_
 let artVersion = 0
 function loadCardIntoEditor(src: FurDexCard) {
   artVersion++
+  includeContact.value = false
   Object.assign(card, { customArtUrl: undefined }, snapshotOf(src))
   shareText.value = ''
   isFlipped.value = false
+}
+
+const priorDraft = ref<FurDexCard>()
+function switchExample(next: FurDexCard) {
+  const previous = snapshotOf(card)
+  loadCardIntoEditor(next)
+  priorDraft.value = previous
 }
 
 function inspectCard(c: FurDexCard) {
@@ -285,14 +295,15 @@ async function exportHoloWebm() {
   }
 }
 
-function publicCard(c: FurDexCard) {
-  return { ...c, socialHandle: includeContact.value ? c.socialHandle : '' }
+function publicCard(c: FurDexCard, allowed: boolean) {
+  return { ...c, socialHandle: allowed ? c.socialHandle : '' }
 }
+watch([activeTab, selected, binder], () => { includeExchangeContacts.value = false }, { deep: true })
 watch([card, includeContact], () => { shareText.value = ''; copiedShare.value = false }, { deep: true })
 
 async function copyShareLink() {
   const baseUrl = window.location.origin + window.location.pathname
-  const url = buildCardShareUrl(baseUrl, publicCard(card), true)
+  const url = buildCardShareUrl(baseUrl, publicCard(card, includeContact.value), true)
   if (url.split('#c=')[1].length > 6000) {
     savedNotice.value = t('资料太长，请精简文字或改用图鉴文件。', 'Shorten the text or send a binder file.')
     return
@@ -308,7 +319,8 @@ async function copyShareLink() {
 
 function exchange() {
   const cards = selectedCards.value.length ? selectedCards.value : binder.value
-  const json = serializeBinderJson(cards.map(publicCard))
+  const json = serializeBinderJson(cards.map(c => publicCard(c, includeExchangeContacts.value)))
+  includeExchangeContacts.value = false
   triggerDownload(new Blob([json], { type: 'application/json' }), 'FurDex_Exchange_' + cards.length + '.json')
 }
 
@@ -550,7 +562,7 @@ function importCards(replace: boolean) {
           </div>
           <label class="text-xs text-zinc-300 flex items-center gap-2 justify-center">
             <input type="checkbox" v-model="includeContact" data-contact />
-            {{ t('分享链接和交换文件附上社媒账号', 'Include social handles in links and exchanges') }}
+            {{ t('仅在这张卡的分享链接中附上社媒账号', 'Include this social handle in the card link') }}
           </label>
           <p class="text-xs text-zinc-400 text-center">{{ t('分享链接保留卡片文字和署名，上传的图以默认图替代。', 'Links keep text and credits. Uploaded art is replaced by default art.') }}</p>
           <input v-if="shareText" aria-label="Copy URL" readonly :value="shareText" @focus="($event.target as HTMLInputElement).select()" class="w-full p-2 bg-zinc-950 text-xs" />
@@ -605,14 +617,19 @@ function importCards(replace: boolean) {
               </button>
               <input ref="photoInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="hidden" @change="onUploadCustomArt" />
             </div>
+            <div class="flex flex-wrap gap-2 items-center text-xs">
+              <button class="dex-btn" type="button" data-fresh :disabled="processing" @click="switchExample(newCard(isZh))">{{ t('新建卡片', 'New card') }}</button>
+              <button v-if="priorDraft" class="dex-btn" type="button" data-prior :disabled="processing" @click="switchExample(priorDraft)">{{ t('切回上一张', 'Previous draft') }}</button>
+              <span class="text-zinc-400">{{ t('点下方示例才会加载样片', 'Select a sample to load its photo') }}</span>
+            </div>
             <div class="grid grid-cols-3 gap-2">
               <button
                 v-for="sc in STARTER_CARDS"
                 :key="sc.id"
                 type="button"
                 class="px-3 py-2 rounded-xl border text-left text-xs font-bold transition cursor-pointer truncate"
-                :class="card.cardNo === sc.cardNo ? 'border-amber-400 bg-amber-500/15 text-amber-200' : 'border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500'"
-                @click="loadCardIntoEditor(sc)"
+                :class="card.id === sc.id ? 'border-amber-400 bg-amber-500/15 text-amber-200' : 'border-zinc-700 bg-zinc-950 text-zinc-300 hover:border-zinc-500'"
+                :disabled="processing" :data-sample="sc.id" @click="switchExample(sc)"
               >
                 {{ ELEMENT_META[sc.element].emoji }} {{ sc.name }}
               </button>
@@ -734,7 +751,7 @@ function importCards(replace: boolean) {
             </label>
             <label class="space-y-1">
               <span class="font-bold text-zinc-400">🔗 {{ t('背面返图社媒账号', 'Social Handle') }}</span>
-              <input v-model="card.socialHandle" type="text" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white" />
+              <input v-model="card.socialHandle" data-social type="text" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white" />
             </label>
             <label class="space-y-1">
               <span class="font-bold text-zinc-400">🎪 {{ t('兽聚限定标签', 'Con Edition Tag') }}</span>
@@ -836,8 +853,8 @@ function importCards(replace: boolean) {
             <p class="text-zinc-300 leading-relaxed">
               {{ t('交换文件不含上传的图片，保留装师与摄影署名。含图备份保留联系信息，每份上限 16 MB。', 'Exchanges omit uploaded art and retain credits. Private backups include contacts. Max 16 MB per file.') }}
             </p>
-            <label class="flex items-center gap-2"><input type="checkbox" v-model="includeContact" data-binder-contact />
-              {{ t('在交换文件和分享链接中附上社媒账号', 'Include social handles in exchanges and links') }}
+            <label class="flex items-center gap-2"><input type="checkbox" v-model="includeExchangeContacts" data-binder-contact />
+              {{ t('这次交换附上 ' + (selectedCards.length || binder.length) + ' 张卡的社媒账号', 'Include handles for ' + (selectedCards.length || binder.length) + ' cards in this exchange') }}
             </label>
             <p v-if="picturedCount" class="text-amber-200" role="status">
               {{ t('有 ' + picturedCount + ' 张上传的图片只留在本页。刷新前请导出含图备份。', picturedCount + ' uploaded artworks are session-only. Back up before reloading.') }}
