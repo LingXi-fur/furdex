@@ -34,7 +34,9 @@ const artUrl = computed(() => resolveCardArtUrl(props.card, import.meta.env.BASE
 const combatPower = computed(() => computeCombatPower(props.card.stats))
 const radarPoints = computed(() => computeRadarPolygonPoints(props.card.stats, 110, 102, 72))
 
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 function onPointerMove(e: MouseEvent) {
+  if (reduceMotion.matches) return
   const target = e.currentTarget as HTMLElement | null
   if (!target) return
   const rect = target.getBoundingClientRect()
@@ -88,7 +90,13 @@ const statMeta = computed(() => [
 
 <template>
   <div
-    class="furdex-perspective w-[340px] sm:w-[372px] aspect-[744/1039] mx-auto select-none cursor-pointer"
+    class="furdex-perspective w-[340px] sm:w-[372px] aspect-[744/1039] select-none cursor-pointer"
+    tabindex="0"
+    role="button"
+    :aria-label="t('翻转卡片', 'Flip card')"
+    :aria-pressed="flipped"
+    @keydown.enter.prevent="emit('toggleFlip')"
+    @keydown.space.prevent="emit('toggleFlip')"
     @mousemove="onPointerMove"
     @mouseleave="onPointerLeave"
     @click="emit('toggleFlip')"

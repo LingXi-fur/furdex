@@ -8,7 +8,7 @@
 
 [![Live App](https://img.shields.io/badge/🌐_在线捏3D闪卡-lingxi--fur.github.io%2Ffurdex-f59e0b?style=for-the-badge)](https://lingxi-fur.github.io/furdex/)
 [![GitHub Release](https://img.shields.io/github/v/release/LingXi-fur/furdex?style=for-the-badge&color=059669)](https://github.com/LingXi-fur/furdex/releases)
-[![Unit Tests](https://img.shields.io/badge/Tests-4_Passed-10b981?style=for-the-badge&logo=vitest&logoColor=white)](#%E6%9C%AC%E5%9C%B0%E5%BC%80%E5%8F%91)
+[![Unit Tests](https://img.shields.io/badge/Tests-Vitest-10b981?style=for-the-badge&logo=vitest&logoColor=white)](#%E6%9C%AC%E5%9C%B0%E5%BC%80%E5%8F%91)
 [![License: MIT](https://img.shields.io/badge/License-MIT-2563eb?style=for-the-badge)](./LICENSE)
 
 [简体中文](./README.md) · [English](./README_EN.md) · [💬 晒卡与交换区 Discussions](https://github.com/LingXi-fur/furdex/discussions) · [💡 许愿新卡框 / 反馈 Bug](https://github.com/LingXi-fur/furdex/issues/new/choose)
@@ -16,6 +16,14 @@
 </div>
 
 ---
+
+## v1.2 交换、备份和混合拼版
+
+- 收一张卡，再选「另存为新卡」可保留不同版本。勾选卡片可按顺序导出，未勾选时交换和备份范围为整册。
+- **分享给别人**时，链接和交换文件默认隐藏社媒账号，保留装师与摄影署名。自传插画会替换成默认图案。请确认其他文字也适合公开。
+- **给自己备份**时，选「含图备份」。保留社媒账号和本地缩放后的插画（最长边 1440 px），每个文件不超过 16 MB，最多 500 张。浏览器只自动保存文字和预设图案，刷新前请先备份。插画备份不能代替原图。
+- **导入**兼容旧图鉴文件。先查看数量和样例，再仅追加不同 ID 的卡片，或替换整册。下次修改图鉴前可以撤销。
+- **混合拼版**按勾选顺序排 1–9 张不同的卡。保持顺序，分别下载正面和对位背面。背面包括社媒信息。请将图片按 210 × 297 mm 放置，选双面长边翻转，先试印一张校准设备边距。
 
 ## ✨ 为什么毛毛和毛摄都会爱上它？
 
@@ -46,7 +54,7 @@ npm run build
 | 项目 | 定位 | 在线直达 |
 | :--- | :--- | :---: |
 | **🐾 FurKit · 毛毛工具箱 (12 合 1)** | 毛选片 / 画框防盗 / 约稿排单 / 电子名片 / 兽聚日程 / 毛料配对 / 兽设卡 / 无料拼版等全套实用工具 | [**打开 FurKit →**](https://lingxi-fur.github.io/furkit/) |
-| **🎙️ PawTuber · 毛爪直播桌宠** | 6 物种矢量捏脸 Bongo 桌宠、鼻子可 Boop、本地麦克风声控、OBS 透明底挂件与 6 表情贴纸包 | [**打开 PawTuber →**](https://lingxi-fur.github.io/pawtuber/) |
+| **🎙️ PawTuber · 毛爪直播桌宠** | 8 物种矢量捏脸 Bongo 桌宠、鼻子可 Boop、本地麦克风声控、OBS 透明底挂件与 6 表情贴纸包 | [**打开 PawTuber →**](https://lingxi-fur.github.io/pawtuber/) |
 | **🃏 FurDex · 3D 兽设镭射闪卡** | 3D 彩虹全息双面集换闪卡、基因融合抽卡、300 DPI 实体卡 PNG 与 WebM 扫光动图录制 | [**打开 FurDex →**](https://lingxi-fur.github.io/furdex/) |
 
 基于 [MIT License](./LICENSE) 开源，欢迎点个 **⭐ Star** 并来 [Discussions](https://github.com/LingXi-fur/furdex/discussions) 晒出你的限定闪卡！

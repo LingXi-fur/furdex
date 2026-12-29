@@ -16,7 +16,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-vue-next'
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import HoloCard3D from './components/HoloCard3D.vue'
 import {
   renderA4NineUpSheetCanvas,
@@ -30,6 +30,7 @@ import {
   ELEMENT_META,
   generateHybridCard,
   HYBRID_SPECIES_LIST,
+  mergeCards,
   parseBinderJson,
   RARITY_THEMES,
   resolveCardArtUrl,
@@ -72,7 +73,7 @@ function loadBinder(): FurDexCard[] {
     const raw = localStorage.getItem(BINDER_STORAGE_KEY)
     if (raw) {
       const parsed = parseBinderJson(raw)
-      if (parsed && parsed.length > 0) return parsed
+      if (parsed) return parsed
     }
   } catch {
     // ignore
@@ -98,7 +99,35 @@ const isRecording = ref(false)
 const recordProgress = ref(0)
 const photoInputRef = ref<HTMLInputElement | null>(null)
 const binderInputRef = ref<HTMLInputElement | null>(null)
-const customObjectUrls: string[] = []
+const selected = ref<string[]>([])
+const pendingCards = ref<FurDexCard[] | null>(null)
+const previous = ref<FurDexCard[] | null>(null)
+const binderStatus = ref('')
+const includeContact = ref(false)
+const shareText = ref('')
+const processing = ref(false)
+const sheetBusy = ref(false)
+const dialog = ref<HTMLDialogElement | null>(null)
+const picturedCount = computed(() => binder.value.filter(c => c.customArtUrl).length)
+const selectedCards = computed(() => selected.value
+  .map(id => binder.value.find(c => c.id === id))
+  .filter((c): c is FurDexCard => !!c))
+const incomingNew = computed(() => pendingCards.value?.filter(c => !binder.value.some(old => old.id === c.id)).length || 0)
+const picturedIncoming = computed(() => pendingCards.value?.filter(c => c.customArtUrl).length || 0)
+function snapshotOf(c: FurDexCard): FurDexCard {
+  return { ...c, stats: { ...c.stats }, skills: [{ ...c.skills[0] }, { ...c.skills[1] }] }
+}
+function setSelection(id: string) {
+  if (selected.value.includes(id)) selected.value = selected.value.filter(x => x !== id)
+  else if (selected.value.length < 9) selected.value.push(id)
+}
+function undoChange() {
+  if (!previous.value) return
+  binder.value = previous.value
+  previous.value = null
+  selected.value = []
+  binderStatus.value = t('已撤销上次修改。', 'Undid the last change.')
+}
 
 watch(
   binder,
@@ -106,7 +135,7 @@ watch(
     try {
       localStorage.setItem(BINDER_STORAGE_KEY, serializeBinderJson(list))
     } catch {
-      // ignore
+      binderStatus.value = t('自动保存失败，请先手动备份。', 'Autosave failed. Download a backup first.')
     }
   },
   { deep: true },
@@ -116,21 +145,38 @@ const rarityKeys = Object.keys(RARITY_THEMES) as CardRarity[]
 const elementKeys = Object.keys(ELEMENT_META) as CardElement[]
 const resolvedArt = computed(() => resolveCardArtUrl(card, import.meta.env.BASE_URL))
 
+let artVersion = 0
 function loadCardIntoEditor(src: FurDexCard) {
-  const copy = JSON.parse(JSON.stringify(src)) as FurDexCard
-  Object.assign(card, copy)
+  artVersion++
+  Object.assign(card, { customArtUrl: undefined }, snapshotOf(src))
+  shareText.value = ''
   isFlipped.value = false
 }
 
-function onUploadCustomArt(e: Event) {
+function inspectCard(c: FurDexCard) {
+  loadCardIntoEditor(c)
+  if (matchMedia('(max-width: 1023px)').matches) window.scrollTo({ top: 0 })
+}
+
+async function onUploadCustomArt(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file || !file.type.startsWith('image/')) return
-  const url = URL.createObjectURL(file)
-  customObjectUrls.push(url)
-  card.artPresetKey = 'custom'
-  card.customArtUrl = url
+  if (!file || processing.value) return
+  const version = ++artVersion
+  processing.value = true
+  try {
+    const { prepareArt } = await import('./core/binderArchive')
+    const data = await prepareArt(file)
+    if (version !== artVersion) return
+    card.artPresetKey = 'custom'
+    card.customArtUrl = data
+    savedNotice.value = t('图片已在本机缩放。收藏后请到图鉴导出含图备份。', 'Resized locally. Save to your binder, then back up with art.')
+  } catch {
+    if (version === artVersion) savedNotice.value = t('无法处理此图片，请尝试较小的 PNG、JPG 或 WebP。', 'Please try a smaller PNG, JPEG or WebP.')
+  } finally {
+    processing.value = false
+  }
 }
 
 function summonHybrid() {
@@ -140,20 +186,34 @@ function summonHybrid() {
   setTimeout(() => (savedNotice.value = ''), 2800)
 }
 
-function saveToBinder() {
-  const snapshot = JSON.parse(JSON.stringify(card)) as FurDexCard
-  const idx = binder.value.findIndex((c) => c.id === snapshot.id)
-  if (idx >= 0) {
-    binder.value[idx] = snapshot
-  } else {
-    binder.value.unshift(snapshot)
+function saveToBinder(asCopy = false) {
+  if (processing.value) return
+  if (!card.name.trim()) {
+    savedNotice.value = t('请先给卡片取名。', 'Name your card first.')
+    return
   }
-  savedNotice.value = t(`已收藏「${snapshot.name}」到我的图鉴册！`, `Saved "${snapshot.name}" to Binder!`)
-  setTimeout(() => (savedNotice.value = ''), 2400)
+  const snapshot = snapshotOf(card)
+  const index = asCopy ? -1 : binder.value.findIndex(c => c.id === snapshot.id)
+  if (index < 0 && binder.value.length >= 500) {
+    savedNotice.value = t('图鉴已满，请先备份或移除不需要的卡。', 'Binder full. Back up and remove unwanted cards first.')
+    return
+  }
+  if (asCopy) {
+    snapshot.id = 'copy-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7)
+    card.id = snapshot.id
+  }
+  previous.value = [...binder.value]
+  if (index >= 0) binder.value[index] = snapshot
+  else binder.value.unshift(snapshot)
+  savedNotice.value = t('已收入图鉴。', 'Saved to binder.')
+  binderStatus.value = ''
 }
 
 function removeFromBinder(id: string) {
-  binder.value = binder.value.filter((c) => c.id !== id)
+  previous.value = [...binder.value]
+  binder.value = binder.value.filter(c => c.id !== id)
+  selected.value = selected.value.filter(s => s !== id)
+  binderStatus.value = t('卡片已移除，可撤销。', 'Card removed. Undo available.')
 }
 
 function triggerDownload(blob: Blob, filename: string) {
@@ -183,25 +243,26 @@ function downloadBackPng() {
   }, 'image/png')
 }
 
-async function downloadA4Sheet(side: 'front' | 'back') {
-  savedNotice.value = t('正在本地拼版 300DPI A4 九宫格...', 'Rendering 300DPI A4 9-Up sheet...')
-  const nineCopies = Array.from({ length: 9 }, () => card)
-  const sheet = await renderA4NineUpSheetCanvas(
-    nineCopies,
-    (c) => resolveCardArtUrl(c, import.meta.env.BASE_URL),
-    side,
-    isZh.value,
-  )
-  sheet.toBlob((blob) => {
-    if (!blob) return
-    const safe = (card.name || 'FurDex').replace(/[\\/:*?"<>|\s]+/g, '_')
-    triggerDownload(blob, `${safe}_A4_9Up_${side === 'front' ? 'Front' : 'Back_Mirrored'}_300DPI.png`)
-    savedNotice.value = t(
-      `✅ 已导出 A4 九宫格${side === 'front' ? '正面' : '镜像背面'}拼版 PNG！`,
-      `✅ Exported A4 9-up ${side} print sheet!`,
-    )
-    setTimeout(() => (savedNotice.value = ''), 2800)
-  }, 'image/png')
+async function downloadA4Sheet(side: 'front' | 'back', mixed = false) {
+  if (sheetBusy.value || processing.value) return
+  const source = snapshotOf(card)
+  const cards = mixed ? selectedCards.value.map(snapshotOf) : Array.from({ length: 9 }, () => source)
+  if (!cards.length) return
+  sheetBusy.value = true
+  binderStatus.value = savedNotice.value = t('正在本地拼版，请稍等…', 'Rendering sheet locally…')
+  let sheet: HTMLCanvasElement | undefined
+  try {
+    sheet = await renderA4NineUpSheetCanvas(cards, c => resolveCardArtUrl(c, import.meta.env.BASE_URL), side, isZh.value)
+    const png = await new Promise<Blob>((resolve, reject) => sheet!.toBlob(b => b ? resolve(b) : reject(), 'image/png'))
+    const safe = mixed ? 'FurDex-' + cards.length : (source.name || 'FurDex').replace(/[\\/:*?"<>|\s]+/g, '_')
+    triggerDownload(png, safe + '_A4_' + (side === 'front' ? 'Front' : 'Back_Mirrored') + '_300DPI.png')
+    binderStatus.value = savedNotice.value = t('A4 图片已生成。请按 A4 整页原比例、长边翻转试印。', 'A4 image ready. Test at A4 page size, duplex long edge.')
+  } catch {
+    binderStatus.value = savedNotice.value = t('拼版失败，请检查图片或减少卡片数量。', 'Sheet failed. Check the images or use fewer cards.')
+  } finally {
+    if (sheet) sheet.width = sheet.height = 1
+    sheetBusy.value = false
+  }
 }
 
 async function exportHoloWebm() {
@@ -224,44 +285,78 @@ async function exportHoloWebm() {
   }
 }
 
+function publicCard(c: FurDexCard) {
+  return { ...c, socialHandle: includeContact.value ? c.socialHandle : '' }
+}
+watch([card, includeContact], () => { shareText.value = ''; copiedShare.value = false }, { deep: true })
+
 async function copyShareLink() {
-  const baseUrl = `${window.location.origin}${window.location.pathname}`
-  const url = buildCardShareUrl(baseUrl, card, true)
+  const baseUrl = window.location.origin + window.location.pathname
+  const url = buildCardShareUrl(baseUrl, publicCard(card), true)
+  if (url.split('#c=')[1].length > 6000) {
+    savedNotice.value = t('资料太长，请精简文字或改用图鉴文件。', 'Shorten the text or send a binder file.')
+    return
+  }
   try {
     await navigator.clipboard.writeText(url)
     copiedShare.value = true
     setTimeout(() => (copiedShare.value = false), 2200)
   } catch {
-    // ignore
+    shareText.value = url
   }
 }
 
-function exportBinderJsonFile() {
-  const json = serializeBinderJson(binder.value)
-  triggerDownload(
-    new Blob([json], { type: 'application/json;charset=utf-8' }),
-    `FurDex_Binder_${binder.value.length}cards.json`,
-  )
+function exchange() {
+  const cards = selectedCards.value.length ? selectedCards.value : binder.value
+  const json = serializeBinderJson(cards.map(publicCard))
+  triggerDownload(new Blob([json], { type: 'application/json' }), 'FurDex_Exchange_' + cards.length + '.json')
+}
+
+async function backup() {
+  processing.value = true
+  try {
+    const { buildArchive } = await import('./core/binderArchive')
+    const cards = selectedCards.value.length ? selectedCards.value : binder.value
+    const json = buildArchive(cards)
+    triggerDownload(new Blob([json], { type: 'application/json' }), 'FurDex_Private_' + cards.length + '.json')
+    binderStatus.value = t('已生成含图备份，可能含联系信息，请妥善保管。', 'Private backup ready. Keep the file and contacts safe.')
+  } catch {
+    binderStatus.value = t('备份超过 16 MB 或插画无效。可分批选择卡片备份。', 'Over 16 MB or invalid art. Select fewer cards and back up in batches.')
+  } finally {
+    processing.value = false
+  }
 }
 
 async function onImportBinderJson(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  const parsed = parseBinderJson(await file.text())
-  if (!parsed) {
-    savedNotice.value = t('图鉴文件格式无效', 'Invalid binder JSON')
-    return
+  if (!file || processing.value) return
+  processing.value = true
+  try {
+    const { openArchive, MAX_FILE } = await import('./core/binderArchive')
+    if (file.size > MAX_FILE) throw new Error('size')
+    pendingCards.value = await openArchive(await file.text())
+    dialog.value?.showModal()
+  } catch {
+    binderStatus.value = t('文件无效、重复编号或超过限制，原图鉴未改动。', 'Invalid, duplicate or oversized file. Binder unchanged.')
+  } finally {
+    processing.value = false
   }
-  binder.value = parsed
-  savedNotice.value = t(`已导入 ${parsed.length} 张图鉴闪卡！`, `Imported ${parsed.length} cards!`)
-  setTimeout(() => (savedNotice.value = ''), 2600)
 }
 
-onUnmounted(() => {
-  for (const u of customObjectUrls) URL.revokeObjectURL(u)
-})
+function importCards(replace: boolean) {
+  const incoming = pendingCards.value
+  if (!incoming) return
+  const next = replace ? incoming : mergeCards(binder.value, incoming)
+  if (next.length > 500) return
+  previous.value = binder.value
+  binder.value = next
+  selected.value = []
+  binderStatus.value = t('图鉴已更新。下次修改前可撤销。', 'Binder updated. Undo before the next edit.')
+  dialog.value?.close()
+}
+
 </script>
 
 <template>
@@ -311,8 +406,8 @@ onUnmounted(() => {
           <div class="leading-tight">
             <div class="flex items-center gap-1.5">
               <span class="font-extrabold text-base tracking-tight text-white">FurDex</span>
-              <span class="text-[11px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 rounded-md">
-                v1.0
+              <span class="hidden sm:inline text-[11px] font-bold text-amber-300 bg-amber-500/15 border border-amber-400/30 px-1.5 py-0.5 rounded-md">
+                v1.2
               </span>
             </div>
             <p class="text-[11px] text-zinc-400 hidden sm:block">
@@ -328,7 +423,8 @@ onUnmounted(() => {
             @click="viewOnlyMode = true"
           >
             <Sparkles class="w-3.5 h-3.5" />
-            {{ t('全屏赏卡模式', '3D Showcase') }}
+            <span class="hidden sm:inline">{{ t('全屏赏卡模式', '3D Showcase') }}</span>
+            <span class="sm:hidden">{{ t('赏卡', 'View') }}</span>
           </button>
 
           <button
@@ -344,7 +440,7 @@ onUnmounted(() => {
             :href="REPO_URL"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-200"
+            class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-zinc-700 bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-200"
           >
             GitHub
             <ExternalLink class="w-3 h-3 text-zinc-400" />
@@ -358,7 +454,7 @@ onUnmounted(() => {
       <!-- Left: 3D Holographic Card Stage + Export Actions -->
       <section class="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
         <div
-          class="relative rounded-3xl border border-zinc-800 bg-[radial-gradient(ellipse_at_top,#1e1b4b_0%,#09090b_72%)] p-6 sm:p-8 flex flex-col items-center gap-5 overflow-hidden"
+          class="relative rounded-3xl border border-zinc-800 bg-[radial-gradient(ellipse_at_top,#1e1b4b_0%,#09090b_72%)] py-6 px-2 sm:py-8 flex flex-col items-center gap-5 overflow-hidden"
         >
           <p class="text-[11px] font-semibold text-zinc-400 text-center">
             ✨ {{ t('移动鼠标体验 3D 彩虹镭射反光 · 点击卡片 180° 翻转看背面六维雷达', 'Move cursor for 3D holo foil · Click card to flip 180°') }}
@@ -378,12 +474,16 @@ onUnmounted(() => {
             <button
               type="button"
               class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-emerald-700 text-xs font-bold text-white transition cursor-pointer"
-              @click="saveToBinder"
+              data-save :disabled="processing" @click="saveToBinder()"
             >
               <BookmarkPlus class="w-3.5 h-3.5 text-emerald-400" />
               {{ t('收入我的图鉴册', 'Save to Binder') }}
             </button>
+            <button type="button" class="dex-btn" :disabled="processing" data-save-copy @click="saveToBinder(true)">{{ t('另存为新卡', 'Save a copy') }}</button>
           </div>
+          <p class="text-xs text-zinc-300 text-center" v-if="card.customArtUrl">
+            {{ t('上传的图片只在本页保留。收藏后请到图鉴导出含图备份。', 'Uploaded art lasts for this session. Save and back up your binder before reloading.') }}
+          </p>
           <p v-if="savedNotice" class="text-xs font-bold text-amber-300 text-center">{{ savedNotice }}</p>
         </div>
 
@@ -427,7 +527,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-emerald-600/20 border border-emerald-500/40 hover:bg-emerald-600/30 text-emerald-200 text-xs font-extrabold transition cursor-pointer"
-              @click="downloadA4Sheet('front')"
+              :disabled="sheetBusy || processing" @click="downloadA4Sheet('front')"
             >
               <Download class="w-4 h-4" />
               {{ t('A4 九宫格正面拼版', 'A4 9-Up Front') }}
@@ -435,12 +535,18 @@ onUnmounted(() => {
             <button
               type="button"
               class="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-sky-600/20 border border-sky-500/40 hover:bg-sky-600/30 text-sky-200 text-xs font-extrabold transition cursor-pointer"
-              @click="downloadA4Sheet('back')"
+              :disabled="sheetBusy || processing" @click="downloadA4Sheet('back')"
             >
               <Download class="w-4 h-4" />
               {{ t('A4 镜像背面拼版', 'A4 9-Up Back') }}
             </button>
           </div>
+          <label class="text-xs text-zinc-300 flex items-center gap-2 justify-center">
+            <input type="checkbox" v-model="includeContact" data-contact />
+            {{ t('分享链接和交换文件附上社媒账号', 'Include social handles in links and exchanges') }}
+          </label>
+          <p class="text-xs text-zinc-400 text-center">{{ t('分享链接保留卡片文字和署名，上传的图以默认图替代。', 'Links keep text and credits. Uploaded art is replaced by default art.') }}</p>
+          <input v-if="shareText" aria-label="Copy URL" readonly :value="shareText" @focus="($event.target as HTMLInputElement).select()" class="w-full p-2 bg-zinc-950 text-xs" />
           <p class="text-[11px] text-zinc-500 text-center">
             {{ t('单张精确 63×88mm，A4 九宫格含裁切角标且背面已镜像对位，打印店双面长边翻转直出！', 'Exact 63×88mm singles & A4 9-up sheets with crop marks + mirrored duplex backs!') }}
           </p>
@@ -470,7 +576,7 @@ onUnmounted(() => {
             type="button"
             class="py-2.5 px-3 rounded-xl text-xs font-extrabold transition cursor-pointer"
             :class="activeTab === 'binder' ? 'bg-sky-500 text-zinc-950' : 'text-zinc-400 hover:text-white'"
-            @click="activeTab = 'binder'"
+            data-binder @click="activeTab = 'binder'"
           >
             🗂️ {{ t(`我的图鉴册 (${binder.length})`, `Binder (${binder.length})`) }}
           </button>
@@ -485,12 +591,12 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-extrabold transition cursor-pointer"
-                @click="photoInputRef?.click()"
+                :disabled="processing" @click="photoInputRef?.click()"
               >
                 <ImagePlus class="w-3.5 h-3.5" />
                 {{ t('上传自己的毛片 / 兽设图', 'Upload Fursuit / OC Art') }}
               </button>
-              <input ref="photoInputRef" type="file" accept="image/*" class="hidden" @change="onUploadCustomArt" />
+              <input ref="photoInputRef" type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" class="hidden" @change="onUploadCustomArt" />
             </div>
             <div class="grid grid-cols-3 gap-2">
               <button
@@ -545,7 +651,7 @@ onUnmounted(() => {
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             <label class="sm:col-span-2 space-y-1">
               <span class="font-bold text-zinc-400">{{ t('毛毛 / 兽设卡名', 'Card Name') }}</span>
-              <input v-model="card.name" type="text" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white font-bold focus:border-amber-400 focus:outline-none" />
+              <input v-model="card.name" data-name type="text" class="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-700 text-white font-bold focus:border-amber-400 focus:outline-none" />
             </label>
             <label class="space-y-1">
               <span class="font-bold text-zinc-400">HP</span>
@@ -694,38 +800,78 @@ onUnmounted(() => {
                 {{ t('我的本地兽设图鉴册 (FurDex Binder)', 'Local FurDex Collector Binder') }}
               </h2>
               <p class="text-[11px] text-zinc-400 mt-0.5">
-                {{ t('点击任意卡片加载到左侧 3D 展台欣赏；支持导出/导入 JSON 与朋友交换图鉴卡！', 'Click any card to inspect in 3D, or export/import JSON to trade with friends!') }}
+                {{ t('点击卡片可编辑。浏览器只自动保存文字和内置图案，图片需手动备份。', 'Open a card to edit. Only text and built-in art are saved automatically.') }}
               </p>
             </div>
-            <div class="flex items-center gap-2">
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
-                @click="exportBinderJsonFile"
-              >
-                <Download class="w-3.5 h-3.5" />
-                {{ t('导出图鉴', 'Export') }}
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" class="dex-btn" @click="binderInputRef?.click()" :disabled="processing">
+                <Upload class="w-4 h-4" />{{ t('导入文件', 'Import') }}
               </button>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer"
-                @click="binderInputRef?.click()"
-              >
-                <Upload class="w-3.5 h-3.5" />
-                {{ t('导入交换卡', 'Import') }}
+              <button v-if="previous" class="dex-btn" type="button" @click="undoChange" data-undo>
+                {{ t('撤销上次修改', 'Undo change') }}
               </button>
               <input ref="binderInputRef" type="file" accept=".json,application/json" class="hidden" @change="onImportBinderJson" />
             </div>
           </div>
+          <div class="rounded-xl bg-zinc-950 border border-zinc-800 p-3 space-y-3 text-xs">
+            <div class="flex items-center gap-2 flex-wrap">
+              <strong class="text-amber-200">{{ selected.length ? t('已选 ' + selected.length + ' 张', selected.length + ' selected') : t('全部 ' + binder.length + ' 张', 'All ' + binder.length) }}</strong>
+              <button type="button" class="underline text-zinc-300" v-if="selected.length" @click="selected = []" data-clear>{{ t('清空选择', 'Clear selection') }}</button>
+            </div>
+            <div class="flex gap-2 flex-wrap">
+              <button type="button" class="dex-btn" data-exchange :disabled="processing || !binder.length" @click="exchange">
+                {{ t('交换文字资料', 'Exchange text') }}
+              </button>
+              <button type="button" class="dex-btn text-amber-200" data-archive :disabled="processing || !binder.length" @click="backup">
+                <Download class="w-4 h-4" />{{ t('含图备份', 'Back up with art') }}
+              </button>
+            </div>
+            <p class="text-zinc-300 leading-relaxed">
+              {{ t('交换文件不含上传的图片，保留装师与摄影署名。含图备份保留联系信息，每份上限 16 MB。', 'Exchanges omit uploaded art and retain credits. Private backups include contacts. Max 16 MB per file.') }}
+            </p>
+            <label class="flex items-center gap-2"><input type="checkbox" v-model="includeContact" data-binder-contact />
+              {{ t('在交换文件和分享链接中附上社媒账号', 'Include social handles in exchanges and links') }}
+            </label>
+            <p v-if="picturedCount" class="text-amber-200" role="status">
+              {{ t('有 ' + picturedCount + ' 张上传的图片只留在本页。刷新前请导出含图备份。', picturedCount + ' uploaded artworks are session-only. Back up before reloading.') }}
+            </p>
+            <div class="border-t border-zinc-800 pt-3 space-y-2">
+              <strong>{{ t('混合拼版 · 按勾选顺序排列，最多 9 张', 'Mixed A4 · Pick up to 9 in order') }}</strong>
+              <div class="flex flex-wrap gap-2">
+                <button class="dex-btn" data-mixed-front :disabled="!selected.length || sheetBusy" @click="downloadA4Sheet('front', true)">{{ t('A4 正面', 'A4 Front') }}</button>
+                <button class="dex-btn" data-mixed-back :disabled="!selected.length || sheetBusy" @click="downloadA4Sheet('back', true)">{{ t('A4 对位背面', 'A4 Back') }}</button>
+              </div>
+              <p class="text-zinc-400">{{ t('背面印有卡面填写的联系方式。正背两次导出请保持勾选顺序，按 A4 大小、长边翻转试印。', 'Backs include contacts. Keep selection order for both exports. Test at A4 size, flip on long edge.') }}</p>
+            </div>
+            <p v-if="binderStatus" class="font-semibold text-amber-200" role="status" data-binder-status>{{ binderStatus }}</p>
+          </div>
+          <dialog ref="dialog" @close="pendingCards = null" class="dex-dialog" aria-labelledby="importTitle">
+            <div class="p-5 space-y-4" v-if="pendingCards">
+              <h3 class="font-bold" id="importTitle">{{ t('检查图鉴文件', 'Review import') }}</h3>
+              <p class="text-sm">{{ t('现有 ' + binder.length + ' 张，文件中有 ' + pendingCards.length + ' 张（含图 ' + picturedIncoming + ' 张）。', binder.length + ' existing, ' + pendingCards.length + ' incoming (' + picturedIncoming + ' with artwork).') }}</p>
+              <p class="text-xs text-zinc-300 break-words">{{ pendingCards.slice(0, 4).map(c => c.name).join(' · ') }}</p>
+              <p class="text-xs text-zinc-300">{{ t('追加会跳过同一张卡。恢复整册会替换现有图鉴，下一次修改前可撤销。', 'Append skips existing IDs. Restore replaces the entire binder. Undo before the next edit.') }}</p>
+              <div class="flex flex-wrap gap-2">
+                <button class="dex-btn" data-cancel @click="dialog?.close()" autofocus>{{ t('取消', 'Cancel') }}</button>
+                <button class="dex-btn" data-merge :disabled="!incomingNew || binder.length + incomingNew > 500" @click="importCards(false)">{{ t('仅追加 ' + incomingNew + ' 张新卡', 'Append ' + incomingNew + ' new') }}</button>
+                <button class="dex-btn text-amber-300" data-restore @click="importCards(true)">{{ t('替换整册', 'Replace binder') }}</button>
+              </div>
+            </div>
+          </dialog>
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div
               v-for="item in binder"
               :key="item.id"
               class="rounded-2xl bg-zinc-950 border border-zinc-800 hover:border-amber-400/70 p-3.5 flex items-center justify-between gap-3 transition cursor-pointer"
-              @click="loadCardIntoEditor(item)"
+              data-binder-item
             >
-              <div class="min-w-0">
+              <label class="flex gap-1 items-center text-xs text-amber-300 cursor-pointer px-1">
+                <input type="checkbox" data-pick :aria-label="t('选择 ', 'Select ') + item.name" :checked="selected.includes(item.id)"
+                  :disabled="selected.length >= 9 && !selected.includes(item.id)" @change="setSelection(item.id)" />
+                {{ selected.includes(item.id) ? selected.indexOf(item.id) + 1 : '' }}
+              </label>
+              <button type="button" class="min-w-0 flex-1 text-left" @click="inspectCard(item)" data-open-card>
                 <div class="flex items-center gap-1.5">
                   <span class="text-xs">{{ ELEMENT_META[item.element].emoji }}</span>
                   <span
@@ -736,13 +882,13 @@ onUnmounted(() => {
                   </span>
                   <span class="text-[11px] font-mono text-zinc-500">{{ item.cardNo }}</span>
                 </div>
-                <p class="text-sm font-extrabold text-white truncate mt-1">{{ item.name }}</p>
-                <p class="text-[11px] text-zinc-400 truncate">{{ item.title }} · HP {{ item.hp }}</p>
-              </div>
+                <span class="block text-sm font-extrabold text-white truncate mt-1">{{ item.customArtUrl ? '▧ ' : '' }}{{ item.name }}</span>
+                <span class="block text-[11px] text-zinc-400 truncate">{{ item.title }} · HP {{ item.hp }}</span>
+              </button>
               <button
                 type="button"
                 class="p-2 rounded-xl text-zinc-500 hover:text-rose-400 hover:bg-rose-500/10 transition cursor-pointer shrink-0"
-                @click.stop="removeFromBinder(item.id)"
+                :aria-label="t('移除 ', 'Remove ') + item.name" @click.stop="removeFromBinder(item.id)"
               >
                 <Trash2 class="w-4 h-4" />
               </button>
@@ -756,7 +902,7 @@ onUnmounted(() => {
     <footer class="border-t border-zinc-800/80 bg-zinc-950/90 mt-8">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-wrap items-center justify-between gap-3 text-xs text-zinc-400">
         <p>
-          🃏 <strong class="text-white">FurDex v1.1</strong> —
+          🃏 <strong class="text-white">FurDex v1.2</strong> —
           {{ t('免费开源 · MIT License · 100% 浏览器本地生成，零上传保护兽设隐私', 'Free & Open Source · MIT · 100% Browser-Local') }}
         </p>
         <div class="flex flex-wrap items-center gap-3">

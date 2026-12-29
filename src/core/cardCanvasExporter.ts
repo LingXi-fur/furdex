@@ -562,19 +562,20 @@ export async function renderA4NineUpSheetCanvas(
   ctx.fillRect(0, 0, A4_300DPI_W, A4_300DPI_H)
 
   const slots = computeA4NineUpSlots(side === 'back')
-  const cardCache = new Map<string, HTMLCanvasElement>()
+  // Reuse repeats of one card, release each unique raster as soon as it is drawn.
+  let previous: FurDexCard | undefined
+  let cached: HTMLCanvasElement | undefined
 
   for (let i = 0; i < Math.min(9, cards.length); i++) {
     const c = cards[i]
-    const cacheKey = `${side}:${c.id}:${c.rarity}:${c.name}:${c.hp}:${c.customArtUrl || c.artPresetKey}`
-    let rendered = cardCache.get(cacheKey)
-    if (!rendered) {
-      rendered =
-        side === 'front'
-          ? await renderCardFrontCanvas(c, resolveArt(c), isZh)
-          : renderCardBackCanvas(c, isZh)
-      cardCache.set(cacheKey, rendered)
+    if (previous !== c || !cached) {
+      if (cached) cached.width = cached.height = 1
+      cached = side === 'front'
+        ? await renderCardFrontCanvas(c, resolveArt(c), isZh)
+        : renderCardBackCanvas(c, isZh)
+      previous = c
     }
+    const rendered = cached
     const slot = slots[i]
     ctx.drawImage(rendered, slot.x, slot.y, slot.w, slot.h)
 
@@ -611,6 +612,7 @@ export async function renderA4NineUpSheetCanvas(
       : isZh
         ? '🐾 FurDex A4 300DPI 实体闪卡 9 宫格 · 背面（已左右镜像对位，请选双面长边翻转 100% 打印）'
         : 'FurDex A4 300DPI 9-Up Print Sheet · BACK (Horizontally mirrored for Duplex Long-Edge Print)'
+  if (cached) cached.width = cached.height = 1
   ctx.fillText(label, A4_300DPI_W / 2, A4_300DPI_H - 62)
 
   return sheet

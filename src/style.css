@@ -16,3 +16,27 @@
 .furdex-rotate-y-180 {
   transform: rotateY(180deg);
 }
+
+.dex-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  font-size: .78rem; font-weight: 700; border-radius: .75rem; cursor: pointer;
+  padding: .58rem .82rem; background: #27272a; border: 1px solid #414147;
+}
+.dex-btn:hover { background: #37373c; }
+.dex-btn:disabled { opacity: .5; cursor: default; }
+.dex-dialog {
+  margin: auto; width: min(92vw, 28rem); border-radius: 1.1rem;
+  color: white; background: #18181b; border: 1px solid #3f3f46;
+}
+.dex-dialog::backdrop { background: #09090bc9; }
+[data-pick] { width: 18px; height: 18px; accent-color: #fbbf24; }
+@media (max-width: 389px) {
+  .furdex-perspective { zoom: .84; }
+}
+@media (max-width: 329px) {
+  .furdex-perspective { zoom: .78; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .furdex-preserve-3d { transition: none; }
+}
+.furdex-perspective:focus-visible { outline: 3px solid #fbbf24; outline-offset: 5px; }

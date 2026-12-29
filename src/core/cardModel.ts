@@ -445,28 +445,7 @@ export function encodeCardToToken(card: FurDexCard): string {
 export function decodeCardFromToken(token: string): FurDexCard | null {
   try {
     if (!token || token.length > 6000) return null
-    const parsed = JSON.parse(fromBase64Url(token.trim())) as Partial<FurDexCard>
-    if (!parsed || typeof parsed !== 'object' || typeof parsed.name !== 'string') return null
-    const base = STARTER_CARDS[0]
-    return {
-      ...base,
-      ...parsed,
-      artPresetKey:
-        parsed.artPresetKey === 'demo-fox' ||
-        parsed.artPresetKey === 'demo-shiba' ||
-        parsed.artPresetKey === 'demo-leopard' ||
-        parsed.artPresetKey === 'procedural'
-          ? parsed.artPresetKey
-          : 'procedural',
-      customArtUrl: undefined,
-      rarity: parsed.rarity && parsed.rarity in RARITY_THEMES ? parsed.rarity : base.rarity,
-      element: parsed.element && parsed.element in ELEMENT_META ? parsed.element : base.element,
-      stats: { ...base.stats, ...(parsed.stats || {}) },
-      skills:
-        Array.isArray(parsed.skills) && parsed.skills.length >= 2
-          ? [parsed.skills[0], parsed.skills[1]]
-          : base.skills,
-    }
+    return readCard(JSON.parse(fromBase64Url(token.trim())))
   } catch {
     return null
   }
@@ -489,27 +468,57 @@ export function serializeBinderJson(cards: FurDexCard[]): string {
   return JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), cards: clean }, null, 2)
 }
 
+// Reconstruct only known fields. Public links and text binders never supply image URLs.
+export function readCard(value: unknown, fallbackId = 'imported'): FurDexCard | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const data = value as Partial<FurDexCard>
+  if (typeof data.name !== 'string') return null
+  const base = STARTER_CARDS[0]
+  const text = (s: unknown, fallback = '') => typeof s === 'string' ? s : fallback
+  const id = text(data.id, fallbackId).trim() || fallbackId
+  const stats = { ...base.stats }
+  for (const key of Object.keys(stats) as (keyof FurDexStats)[]) {
+    const n = data.stats?.[key]
+    if (typeof n === 'number' && Number.isFinite(n)) stats[key] = Math.max(0, Math.min(100, Math.round(n)))
+  }
+  const skill = (idx: number): FurDexSkill => {
+    const s = data.skills?.[idx]
+    if (!s || typeof s !== 'object') return { ...base.skills[idx] }
+    return { name: text(s.name), cost: text(s.cost), damage: text(s.damage), desc: text(s.desc) }
+  }
+  const key = data.artPresetKey
+  return {
+    id, name: data.name, title: text(data.title), species: text(data.species), cardNo: text(data.cardNo),
+    hp: typeof data.hp === 'number' && Number.isFinite(data.hp) ? Math.min(9999, Math.max(0, Math.round(data.hp))) : 100,
+    element: data.element && Object.hasOwn(ELEMENT_META, data.element) ? data.element : base.element,
+    rarity: data.rarity && Object.hasOwn(RARITY_THEMES, data.rarity) ? data.rarity : base.rarity,
+    artPresetKey: key === 'demo-fox' || key === 'demo-shiba' || key === 'demo-leopard' ? key : 'procedural',
+    customArtUrl: undefined,
+    accentColor: typeof data.accentColor === 'string' && /^#[a-f0-9]{6}$/i.test(data.accentColor) ? data.accentColor : base.accentColor,
+    flavorText: text(data.flavorText), maker: text(data.maker), photographer: text(data.photographer),
+    socialHandle: text(data.socialHandle), conTag: text(data.conTag), stats, skills: [skill(0), skill(1)],
+  }
+}
+
 export function parseBinderJson(raw: string): FurDexCard[] | null {
   try {
-    const parsed = JSON.parse(raw) as { cards?: Partial<FurDexCard>[] }
-    if (!parsed || !Array.isArray(parsed.cards)) return null
-    return parsed.cards
-      .filter((c): c is Partial<FurDexCard> => Boolean(c && typeof c.name === 'string'))
-      .map((c) => {
-        const base = STARTER_CARDS[0]
-        return {
-          ...base,
-          ...c,
-          id: typeof c.id === 'string' ? c.id : `imp-${Math.random().toString(36).slice(2, 7)}`,
-          customArtUrl: undefined,
-          stats: { ...base.stats, ...(c.stats || {}) },
-          skills:
-            Array.isArray(c.skills) && c.skills.length >= 2
-              ? [c.skills[0], c.skills[1]]
-              : base.skills,
-        }
-      })
+    const parsed = JSON.parse(raw)
+    if (!parsed || !Array.isArray(parsed.cards) || (parsed.version != null && parsed.version !== 1)) return null
+    const cards: FurDexCard[] = []
+    const seen = new Set<string>()
+    for (const item of parsed.cards) {
+      const next = readCard(item, 'imported-' + (cards.length + 1))
+      if (!next || seen.has(next.id)) return null
+      seen.add(next.id)
+      cards.push(next)
+    }
+    return cards
   } catch {
     return null
   }
+}
+
+export function mergeCards(current: FurDexCard[], incoming: FurDexCard[]) {
+  const ids = new Set(current.map(c => c.id))
+  return [...incoming.filter(c => !ids.has(c.id)), ...current]
 }
