@@ -16,7 +16,7 @@ function loadImage(src: string | null): Promise<HTMLImageElement | null> {
       return
     }
     const img = new Image()
-    img.crossOrigin = 'anonymous'
+    if (!src.startsWith('data:')) img.crossOrigin = 'anonymous'
     img.onload = () => resolve(img)
     img.onerror = () => resolve(null)
     img.src = src

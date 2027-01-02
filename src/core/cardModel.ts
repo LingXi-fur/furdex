@@ -1,3 +1,13 @@
+import {
+  parseStudioPortrait,
+  renderStudioPortraitDataUrl,
+  STUDIO_SPECIES_LABEL,
+  type StudioPortraitSpec,
+  type StudioSpecies,
+} from './studioPortrait'
+
+export type { StudioPortraitSpec, StudioSpecies } from './studioPortrait'
+
 export type CardRarity =
   | 'UR'
   | 'SSR'
@@ -39,6 +49,7 @@ export interface FurDexCard {
   hp: number
   artPresetKey: ArtPresetKey
   customArtUrl?: string
+  studioPortrait?: StudioPortraitSpec
   accentColor: string
   stats: FurDexStats
   skills: [FurDexSkill, FurDexSkill]
@@ -335,6 +346,9 @@ export function resolveCardArtUrl(card: FurDexCard, baseUrl = './'): string | nu
   if (card.artPresetKey === 'demo-fox') return `${prefix}demo/DSC_8012.jpg`
   if (card.artPresetKey === 'demo-shiba') return `${prefix}demo/DSC_8019.jpg`
   if (card.artPresetKey === 'demo-leopard') return `${prefix}demo/DSC_8025.jpg`
+  if (card.artPresetKey === 'procedural' && card.studioPortrait) {
+    return renderStudioPortraitDataUrl(card.studioPortrait) || null
+  }
   return null
 }
 
@@ -428,7 +442,50 @@ export function generateHybridCard(speciesIdA: string, speciesIdB: string): FurD
     maker: '基因实验室直出',
     photographer: '@FurDex 闪卡工坊',
     socialHandle: '@你的社媒账号',
-    conTag: '2026 限定融合卡',
+    conTag: '2027 限定融合卡',
+  }
+}
+
+const STUDIO_THEME: Record<StudioSpecies, { rarity: CardRarity; element: CardElement }> = {
+  dragon: { rarity: 'AURORA', element: 'frost' },
+  fox: { rarity: 'SSR', element: 'flame' },
+  bunny: { rarity: 'PASTEL', element: 'sakura' },
+  shiba: { rarity: 'SSR', element: 'flame' },
+  snowleopard: { rarity: 'CYBER', element: 'frost' },
+  redpanda: { rarity: 'WAFU', element: 'forest' },
+}
+
+export function decodeStudioCardFromToken(token: string, zh = true): FurDexCard | null {
+  try {
+    if (!token || token.length > 1024) return null
+    const obj = JSON.parse(fromBase64Url(token.trim()))
+    const studioPortrait = parseStudioPortrait({
+      species: obj?.sp,
+      expression: obj?.ex,
+      colors: obj?.c,
+    })
+    if (!studioPortrait) return null
+    const rawName =
+      typeof obj?.n === 'string'
+        ? obj.n.replace(/[<>&"'\u0000-\u001f]/g, '').trim().slice(0, 14)
+        : ''
+    const spLabel = STUDIO_SPECIES_LABEL[studioPortrait.species]
+    const theme = STUDIO_THEME[studioPortrait.species]
+    const base = newCard(zh)
+    return {
+      ...base,
+      name: rawName || base.name,
+      title: zh ? '兽设联动闪卡' : 'Fursona Studio',
+      species: `${spLabel.zh} / ${spLabel.en}`,
+      rarity: theme.rarity,
+      element: theme.element,
+      hp: 240,
+      accentColor: studioPortrait.colors[0],
+      artPresetKey: 'procedural',
+      studioPortrait,
+    }
+  } catch {
+    return null
   }
 }
 
@@ -504,6 +561,7 @@ export function readCard(value: unknown, fallbackId = 'imported'): FurDexCard | 
     return { name: text(s.name), cost: text(s.cost), damage: text(s.damage), desc: text(s.desc) }
   }
   const key = data.artPresetKey
+  const studioPortrait = parseStudioPortrait(data.studioPortrait)
   return {
     id, name: data.name, title: text(data.title), species: text(data.species), cardNo: text(data.cardNo),
     hp: typeof data.hp === 'number' && Number.isFinite(data.hp) ? Math.min(9999, Math.max(0, Math.round(data.hp))) : 100,
@@ -511,6 +569,7 @@ export function readCard(value: unknown, fallbackId = 'imported'): FurDexCard | 
     rarity: data.rarity && Object.hasOwn(RARITY_THEMES, data.rarity) ? data.rarity : base.rarity,
     artPresetKey: key === 'demo-fox' || key === 'demo-shiba' || key === 'demo-leopard' ? key : 'procedural',
     customArtUrl: undefined,
+    ...(studioPortrait ? { studioPortrait } : {}),
     accentColor: typeof data.accentColor === 'string' && /^#[a-f0-9]{6}$/i.test(data.accentColor) ? data.accentColor : base.accentColor,
     flavorText: text(data.flavorText), maker: text(data.maker), photographer: text(data.photographer),
     socialHandle: text(data.socialHandle), conTag: text(data.conTag), stats, skills: [skill(0), skill(1)],

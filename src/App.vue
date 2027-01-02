@@ -27,6 +27,7 @@ import {
 import {
   buildCardShareUrl,
   decodeCardFromToken,
+  decodeStudioCardFromToken,
   ELEMENT_META,
   generateHybridCard,
   HYBRID_SPECIES_LIST,
@@ -60,10 +61,16 @@ function loadInitialCardAndView(): { card: FurDexCard; viewOnly: boolean } {
   if (typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location.search)
     if (params.get('view') === '1') viewOnly = true
-    const m = window.location.hash.match(/c=([A-Za-z0-9_-]+)/)
-    if (m?.[1]) {
-      const decoded = decodeCardFromToken(m[1])
-      if (decoded) card = decoded
+    const sm = window.location.hash.match(/studio=([A-Za-z0-9_-]+)/)
+    if (sm?.[1]) {
+      const studioCard = decodeStudioCardFromToken(sm[1], isZh.value)
+      if (studioCard) card = studioCard
+    } else {
+      const m = window.location.hash.match(/c=([A-Za-z0-9_-]+)/)
+      if (m?.[1]) {
+        const decoded = decodeCardFromToken(m[1])
+        if (decoded) card = decoded
+      }
     }
   }
   return { card, viewOnly }
@@ -153,7 +160,7 @@ let artVersion = 0
 function loadCardIntoEditor(src: FurDexCard) {
   artVersion++
   includeContact.value = printContact.value = false
-  Object.assign(card, { customArtUrl: undefined }, snapshotOf(src))
+  Object.assign(card, { customArtUrl: undefined, studioPortrait: undefined }, snapshotOf(src))
   shareText.value = ''
   isFlipped.value = false
 }

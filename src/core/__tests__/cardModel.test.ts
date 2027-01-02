@@ -5,6 +5,7 @@ import {
   computeCombatPower,
   computeRadarPolygonPoints,
   decodeCardFromToken,
+  decodeStudioCardFromToken,
   encodeCardToToken,
   generateHybridCard,
   parseBinderJson,
@@ -90,5 +91,43 @@ describe('FurDex cardModel (3D 闪卡数据 / 基因融合抽卡 / 分享编码 
     expect(frontSlots[0].x).toBeGreaterThan(0)
     expect(frontSlots[8].x + frontSlots[8].w).toBeLessThan(A4_300DPI_W)
     expect(frontSlots[8].y + frontSlots[8].h).toBeLessThan(A4_300DPI_H)
+  })
+
+  it('decodes Fursona Studio handoff tokens into privacy-clean 3D cards with custom vector SVG portraits', () => {
+    const toTok = (obj: unknown) => {
+      const bytes = new TextEncoder().encode(JSON.stringify(obj))
+      let bin = ''
+      for (const b of bytes) bin += String.fromCharCode(b)
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    }
+    const tok = toTok({
+      n: '凌浠',
+      sp: 'dragon',
+      ex: 'grin',
+      c: ['#40c6c6', '#fff7ef', '#1273dd', '#e11d48', '#f37d9f'],
+    })
+    const card = decodeStudioCardFromToken(tok, true)
+    expect(card).not.toBeNull()
+    expect(card!.name).toBe('凌浠')
+    expect(card!.rarity).toBe('AURORA')
+    expect(card!.maker).toBe('')
+    expect(card!.photographer).toBe('')
+    expect(card!.socialHandle).toBe('')
+    expect(card!.studioPortrait?.colors).toEqual(['#40C6C6', '#FFF7EF', '#1273DD', '#E11D48', '#F37D9F'])
+
+    const svgUrl = resolveCardArtUrl(card!)
+    expect(svgUrl).toMatch(/^data:image\/svg\+xml;charset=utf-8,/)
+    const decodedSvg = decodeURIComponent(svgUrl!.split(',')[1])
+    expect(decodedSvg).toContain('#40C6C6')
+    expect(decodedSvg).toContain('#E11D48')
+
+    // Round-trip via share token preserves Studio portrait cleanly
+    const reDecoded = decodeCardFromToken(encodeCardToToken(card!))
+    expect(reDecoded?.studioPortrait).toEqual(card!.studioPortrait)
+
+    // Invalid species / hex rejected cleanly
+    expect(decodeStudioCardFromToken('bad!!!')).toBeNull()
+    expect(decodeStudioCardFromToken(toTok({ sp: 'cat', c: ['#111111','#222222','#333333','#444444','#555555'] }))).toBeNull()
+    expect(decodeStudioCardFromToken(toTok({ sp: 'fox', c: ['<script>','#222222','#333333','#444444','#555555'] }))).toBeNull()
   })
 })

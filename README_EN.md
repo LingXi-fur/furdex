@@ -17,7 +17,7 @@
 
 ## ✨ Features
 
-- **🌈 Interactive 3D Holographic Foil Tilt**: 8 collector frames (`UR Prismatic`, `SSR Gold Holo`, `Cyber Neon`, `Pastel Plush`, `Obsidian Luxe`, `Mecha`, `Wafu Gold`, `Aurora Ice`) with real-time cursor-tracked prismatic shimmer.
+- **🌈 Interactive 3D Holographic Foil Tilt & [Studio](https://lingxi-fur.github.io/studio/?lang=en) Vector Portraits**: 8 collector frames (`UR Prismatic`, `SSR Gold Holo`, `Cyber Neon`, `Pastel Plush`, `Obsidian Luxe`, `Mecha`, `Wafu Gold`, `Aurora Ice`) with real-time cursor-tracked prismatic shimmer and direct 5-color vector portrait handoff from Fursona Studio.
 - **🔄 180° Double-Sided 3D Flip**: Front displays artwork & 2 custom skills; back displays a **6-axis hexagonal RPG radar chart** (Fluff / Photogenic / Social / Stamina / Boopability / Chaos) + maker/photographer credits & opt-in social claim handle.
 - **🧬 Hybrid Fursona Gene Fusion Gacha**: Fuse any 2 of 10 species into a randomized SSR/UR collector card with playful con skills.
 - **🖨️ Exact 300 DPI Single & Mixed-Character A4 Duplex Print Sheets**: Exports Front & Back at `744×1039px` (`63×88mm` standard TCG size) or mixes up to 9 different cards onto aligned 300 DPI A4 duplex sheets, with per-export contact opt-in.
