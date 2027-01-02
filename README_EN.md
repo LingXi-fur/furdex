@@ -17,11 +17,11 @@
 
 ## ✨ Features
 
-- **🌈 Interactive 3D Holographic Foil Tilt**: 5 collector frames (`UR Prismatic`, `SSR Gold Holo`, `Cyber Neon`, `Pastel Plush`, `Obsidian Luxe`) with real-time cursor-tracked prismatic shimmer.
-- **🔄 180° Double-Sided 3D Flip**: Front displays artwork & 2 custom skills; back displays a **6-axis hexagonal RPG radar chart** (Fluff / Photogenic / Social / Stamina / Boopability / Chaos) + maker/photographer credits & social claim handle.
+- **🌈 Interactive 3D Holographic Foil Tilt**: 8 collector frames (`UR Prismatic`, `SSR Gold Holo`, `Cyber Neon`, `Pastel Plush`, `Obsidian Luxe`, `Mecha`, `Wafu Gold`, `Aurora Ice`) with real-time cursor-tracked prismatic shimmer.
+- **🔄 180° Double-Sided 3D Flip**: Front displays artwork & 2 custom skills; back displays a **6-axis hexagonal RPG radar chart** (Fluff / Photogenic / Social / Stamina / Boopability / Chaos) + maker/photographer credits & opt-in social claim handle.
 - **🧬 Hybrid Fursona Gene Fusion Gacha**: Fuse any 2 of 10 species into a randomized SSR/UR collector card with playful con skills.
-- **🖨️ Exact 300 DPI Print-Ready PNGs**: Exports both Front & Back at `744×1039px` (`63×88mm` standard TCG dimensions) ready for physical foil con trading cards.
+- **🖨️ Exact 300 DPI Single & Mixed-Character A4 Duplex Print Sheets**: Exports Front & Back at `744×1039px` (`63×88mm` standard TCG size) or mixes up to 9 different cards onto aligned 300 DPI A4 duplex sheets, with per-export contact opt-in.
 - **🎬 In-Browser 3-Second Holo Sweep WebM Recorder**: Pure Canvas + `MediaRecorder` API — zero servers or FFmpeg.
-- **🗂️ Local Collector Binder & 3D Shareable Links**: Trade binder JSON files or send `?view=1#c=...` full-screen 3D card links.
+- **🗂️ Illustrated Backups, Local Binder & 3D Shareable Links**: Save illustrated JSON backups before switching devices, or send `?view=1#c=...` full-screen 3D card links.
 
-Sister projects: **[FurKit (12-in-1 Toolbox)](https://github.com/LingXi-fur/furkit)** · **[PawTuber (OBS Bongo Fursona)](https://github.com/LingXi-fur/pawtuber)** · MIT License.
+Explore all 11 local-first tools at **[LingXi Furry Hub](https://lingxi-fur.github.io/)** · MIT License.
